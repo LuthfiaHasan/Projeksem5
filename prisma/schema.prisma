@@ -1,0 +1,166 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum ProductType {
+  FISIK
+  DIGITAL
+}
+
+model User {
+  id        Int      @id @default(autoincrement())
+  nama      String
+  password  String
+  role      String   @default("admin") // atau kasir, owner, dll
+  createdAt DateTime @default(now())
+
+  transaksi  Transaksi[]
+  notifikasi Notifikasi[]
+}
+
+model Produk {
+  id        Int      @id @default(autoincrement())
+  nama      String
+  image     String?
+  createdAt DateTime @default(now())
+
+  vendorId Int?
+  vendor   Vendor? @relation(fields: [vendorId], references: [id])
+
+  transaksiItems TransaksiItem[]
+  pembelianItems PembelianItem[]
+}
+
+model ProdukDigital {
+  id        Int      @id @default(autoincrement())
+  nama      String
+  image     String?
+  createdAt DateTime @default(now())
+
+  hargaBeli Int
+  hargaJual Int
+
+  transaksiItems TransaksiItem[]         @relation("DigitalItems")
+}
+
+
+model Vendor {
+  id        Int      @id @default(autoincrement())
+  nama      String
+  kontak    String?
+  alamat    String?
+  createdAt DateTime @default(now())
+
+  pembelian Pembelian[]
+  produks   Produk[]
+}
+
+model Pembelian {
+  id       Int             @id @default(autoincrement())
+  tanggal  DateTime        @default(now())
+  vendorId Int?
+  vendor   Vendor?         @relation(fields: [vendorId], references: [id])
+  total    Int
+  items    PembelianItem[]
+}
+
+model PembelianItem {
+  id          Int @id @default(autoincrement())
+  pembelianId Int
+  produkId    Int
+  qty         Int
+  hargaBeli   Int
+  hargaJual   Int
+  subtotal    Int
+
+  pembelian Pembelian @relation(fields: [pembelianId], references: [id])
+  produk    Produk    @relation(fields: [produkId], references: [id])
+}
+
+model Transaksi {
+  id          Int      @id @default(autoincrement())
+  tanggal     DateTime @default(now())
+  total       Int
+  metodeBayar String?
+  status      String? // contoh: "LUNAS", "BATAL"
+
+  userId Int?
+  user   User? @relation(fields: [userId], references: [id])
+
+  items   TransaksiItem[]
+  laporan Laporan[]
+}
+
+model TransaksiItem {
+  id               Int       @id @default(autoincrement())
+  transaksiId      Int
+  produkId         Int?      // nullable: dipakai bila produk fisik
+  produkDigitalId  Int?      // nullable: dipakai bila produk digital
+  produkType       ProductType
+  qty              Int
+  hargaSatuan      Int
+  subtotal         Int
+  namaSnapshot     String
+  createdAt        DateTime  @default(now())
+
+  transaksi Transaksi @relation(fields: [transaksiId], references: [id])
+
+  produk         Produk?        @relation(fields: [produkId], references: [id])
+  produkDigital  ProdukDigital? @relation("DigitalItems", fields: [produkDigitalId], references: [id])
+
+  @@index([transaksiId])
+}
+
+model ModalToko {
+  id        Int      @id @default(1) // selalu 1 baris
+  saldo     Int      @default(0) // sisa modal/kas sekarang
+  updatedAt DateTime @default(now()) @updatedAt
+}
+
+model RiwayatModal {
+  id         Int      @id @default(autoincrement())
+  tanggal    DateTime @default(now())
+  jumlah     Int
+  keterangan String?
+}
+
+model Laporan {
+  id       Int      @id @default(autoincrement())
+  tanggal  DateTime @default(now())
+  tipe     String // contoh: "HARIAN", "BULANAN"
+  filePath String? // lokasi file PDF kalau disimpan
+
+  transaksiId Int?
+  transaksi   Transaksi? @relation(fields: [transaksiId], references: [id])
+}
+
+model Notifikasi {
+  id          Int      @id @default(autoincrement())
+  pesan       String
+  sudahDibaca Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  userId Int
+  user   User @relation(fields: [userId], references: [id])
+}
+
+model PPOBSaldo {
+  id        Int      @id @default(1)
+  saldo     BigInt   @default(0)
+  updatedAt DateTime @updatedAt
+}
+
+model PPOBTransaksi {
+  id        Int      @id @default(autoincrement())
+  tipe      String // TOPUP | CHARGE | REFUND
+  amount    BigInt
+  fee       BigInt   @default(0)
+  status    String   @default("COMPLETED")
+  meta      Json?
+  createdAt DateTime @default(now())
+}
