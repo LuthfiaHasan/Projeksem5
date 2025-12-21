@@ -9,11 +9,29 @@ import path from "path";
  */
 export async function GET() {
   try {
-    const data = await prisma.produkDigital.findMany({
+    const list = await prisma.produkDigital.findMany({
       orderBy: { createdAt: "desc" },
     });
 
-    return NextResponse.json(data);
+    const withTerjual = await Promise.all(
+      list.map(async (d) => {
+        const outAgg = await prisma.transaksiItem.aggregate({
+          where: {
+            produkDigitalId: d.id,
+            transaksi: { NOT: { status: "BATAL" } },
+          },
+          _sum: { qty: true },
+        });
+
+        return {
+          ...d,
+          terjual: Number(outAgg._sum.qty ?? 0),
+          type: "DIGITAL",
+        };
+      })
+    );
+
+    return NextResponse.json(withTerjual);
   } catch (error) {
     console.error(error);
     return NextResponse.json(
@@ -22,6 +40,7 @@ export async function GET() {
     );
   }
 }
+
 
 /**
  * POST /api/produk-digital

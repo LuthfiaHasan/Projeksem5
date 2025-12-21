@@ -27,10 +27,15 @@ const inter = Inter({
 type Product = {
   id: number;
   nama: string;
-  stok: number;
-  kategori: string;
+  stok?: number;        // optional
+  terjual: number;
+  kategori?: string;
   image?: string | null;
+  type: "FISIK" | "DIGITAL";
 };
+
+
+
 
 export default function Page() {
   // produk state
@@ -92,33 +97,56 @@ export default function Page() {
   // ================================
   // Fetch produk from server API
   // ================================
-  useEffect(() => {
-    const ac = new AbortController();
-    const load = async () => {
-      try {
-        setProdukLoading(true);
-        setProdukError(null);
+ useEffect(() => {
+  const ac = new AbortController();
 
-        const res = await fetch("/api/produk", { signal: ac.signal });
-        if (!res.ok) {
-          const text = await res.text().catch(() => null);
-          throw new Error(`HTTP ${res.status} ${text ?? ""}`);
-        }
-        const data = await res.json();
-        setProdukList(Array.isArray(data) ? data : []);
-      } catch (err: any) {
-        if (err.name === "AbortError") return;
-        console.error("Failed to fetch produk:", err);
-        setProdukError(String(err?.message ?? err));
-        setProdukList([]);
-      } finally {
-        setProdukLoading(false);
+  const load = async () => {
+    try {
+      setProdukLoading(true);
+      setProdukError(null);
+
+      const [fisikRes, digitalRes] = await Promise.all([
+        fetch("/api/produk", { signal: ac.signal }),
+        fetch("/api/produk-digital", { signal: ac.signal }),
+      ]);
+
+      if (!fisikRes.ok || !digitalRes.ok) {
+        throw new Error("Gagal mengambil produk");
       }
-    };
 
-    load();
-    return () => ac.abort();
-  }, []);
+      const fisik = await fisikRes.json();
+      const digital = await digitalRes.json();
+
+      const normalizedFisik = fisik.map((p: any) => ({
+        ...p,
+        type: "FISIK",
+        terjual: p.terjual ?? 0,
+        stok: p.stok ?? 0,
+      }));
+
+      const normalizedDigital = digital.map((d: any) => ({
+        ...d,
+        type: "DIGITAL",
+        stok: undefined, // digital tidak punya stok
+        terjual: d.terjual ?? 0,
+      }));
+
+      setProdukList([...normalizedFisik, ...normalizedDigital]);
+    } catch (err: any) {
+      if (err.name === "AbortError") return;
+      console.error(err);
+      setProdukError(err.message || "Gagal memuat produk");
+      setProdukList([]);
+    } finally {
+      // 🔥 INI KUNCI
+      setProdukLoading(false);
+    }
+  };
+
+  load();
+  return () => ac.abort();
+}, []);
+
 
   // ================================
   // Fetch dashboard metrics (reacts to tipe & tanggal)
@@ -284,14 +312,20 @@ export default function Page() {
     },
   };
 
-  // derived produk lists
-  const bestSeller = React.useMemo(() => {
-    return [...produkList].sort((a, b) => b.stok - a.stok).slice(0, 4);
-  }, [produkList]);
+  const bestSeller = useMemo(() => {
+  return [...produkList]
+    .filter(p => p.terjual > 0)
+    .sort((a, b) => b.terjual - a.terjual)
+    .slice(0, 4);
+}, [produkList]);
 
-  const lowStock = React.useMemo(() => {
-    return produkList.filter((p) => (p.stok ?? 0) <= 10);
-  }, [produkList]);
+const lowStock = useMemo(() => {
+  return produkList.filter(
+    p => p.type === "FISIK" && (p.stok ?? 0) < 3
+  );
+}, [produkList]);
+
+
 
   // small number formatter for display
   const fmtRp = (n: number | null) => {
@@ -392,20 +426,29 @@ export default function Page() {
               ) : (
                 bestSeller.map((p) => (
                   <div key={p.id} className="rounded-xl overflow-hidden bg-white/50 border border-white/10">
-                    <div className="px-3 py-2 bg-white/30 text-[12px] font-semibold text-slate-700">Terjual: {p.stok}</div>
+                    <div className="px-3 py-2 bg-white/30 text-[12px] font-semibold text-slate-700">
+  Terjual: {p.terjual}
+</div>
+
                     <div className="flex items-center gap-4 p-4">
                       <div className="h-14 w-14 rounded-lg bg-white flex items-center justify-center overflow-hidden border">
                         <img src={p.image ?? "/images/placeholder.png"} alt={p.nama} className="h-10 w-10 object-contain" />
                       </div>
 
                       <div className="flex-1 min-w-0">
-                        <div className="text-xs text-slate-500">{p.kategori}</div>
+                        <div className="text-xs text-slate-500">
+  {p.kategori ?? "—"}
+</div>
+
                         <div className="text-lg font-semibold text-slate-900 truncate">{p.nama}</div>
                       </div>
 
                       <div className="text-right">
                         <div className="text-xs text-slate-500">Terjual</div>
-                        <div className="text-sm font-semibold text-sky-700">{p.stok} unit</div>
+                        <div className="text-sm font-semibold text-sky-700">
+  {p.terjual} unit
+</div>
+
                       </div>
                     </div>
                   </div>
@@ -436,7 +479,11 @@ export default function Page() {
                       </div>
                       <div className="text-right">
                         <div className="text-xs text-slate-500">Sisa</div>
-                        <div className="text-sm font-extrabold text-rose-600">{p.stok} unit</div>
+                        <div className="text-sm font-extrabold text-rose-600">
+  {p.stok} unit
+</div>
+
+
                       </div>
                     </div>
                   </div>

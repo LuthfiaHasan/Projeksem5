@@ -71,15 +71,17 @@ async function computeFromPembelian(produkId: number) {
 
   // total keluar dari transaksi (exclude transaksi yang dibatalkan)
   const outAgg = await prisma.transaksiItem.aggregate({
-    where: {
-      produkId,
-      transaksi: {
-        // anggap transaksi.status === "BATAL" artinya dibatalkan; hanya hitung selain itu
-        NOT: { status: "BATAL" },
-      },
+  where: {
+    produkId,
+    transaksi: {
+      NOT: { status: "BATAL" },
     },
-    _sum: { qty: true },
-  });
+  },
+  _sum: { qty: true },
+});
+
+const terjual = Number(outAgg._sum.qty ?? 0);
+
 
   const masuk = Number(inAgg._sum.qty ?? 0);
   const keluar = Number(outAgg._sum.qty ?? 0);
@@ -89,6 +91,7 @@ async function computeFromPembelian(produkId: number) {
     hargaBeliTerakhir: lastPembItem ? lastPembItem.hargaBeli : null,
     hargaJualTerakhir: lastPembItem ? lastPembItem.hargaJual : null,
     stok,
+    terjual,
   };
 }
 
@@ -119,6 +122,7 @@ export async function GET(req: NextRequest) {
         hargaBeliTerakhir: computed.hargaBeliTerakhir,
         hargaJualTerakhir: computed.hargaJualTerakhir,
         stok: computed.stok,
+        terjual: computed.terjual,
       });
     }
 
@@ -134,6 +138,7 @@ export async function GET(req: NextRequest) {
           hargaBeliTerakhir: c.hargaBeliTerakhir,
           hargaJualTerakhir: c.hargaJualTerakhir,
           stok: c.stok,
+          terjual: c.terjual, 
         };
       })
     );
